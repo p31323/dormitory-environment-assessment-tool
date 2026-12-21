@@ -1,7 +1,15 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { FaCheckCircle, FaCloudUploadAlt, FaCopy, FaExternalLinkAlt, FaLockOpen, FaQuestionCircle, FaRedo } from 'react-icons/fa';
+import { FaCheckCircle, FaCloudUploadAlt, FaCopy, FaExternalLinkAlt, FaGoogle, FaLockOpen, FaQuestionCircle, FaRedo } from 'react-icons/fa';
 import { LanguageContext } from '../contexts/LanguageContext';
-import { describeDriveError, isDismissed, requestDriveToken, uploadFileToDrive } from '../utils/googleDrive';
+import {
+  describeUploadError,
+  isDismissed,
+  relayEnabled,
+  requestDriveToken,
+  uploadFileToDrive,
+  uploadViaRelay,
+  UploadMethod,
+} from '../utils/googleDrive';
 import Bi from './Bi';
 import { Spinner } from './ui';
 
@@ -20,8 +28,11 @@ const MIME = {
 
 const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getExcelBlob, baseFileName }) => {
   const { tr } = useContext(LanguageContext);
+  const useRelay = relayEnabled();
   const [status, setStatus] = useState<UploadStatus>('idle');
   const [format, setFormat] = useState<'pdf' | 'excel'>('pdf');
+  const [lastMethod, setLastMethod] = useState<UploadMethod>(useRelay ? 'relay' : 'google');
+  const [uploadedName, setUploadedName] = useState<string | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
@@ -47,18 +58,30 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
     };
   }, [showGuide]);
 
-  const handleUpload = async () => {
+  const upload = async (method: UploadMethod) => {
     if (status === 'uploading') return;
     setStatus('uploading');
+    setLastMethod(method);
+    setUploadedName(null);
     setFileUrl(null);
     setErrorDetail(null);
+    const fileName = `${baseFileName}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+
     try {
-      // 先取得授權（必須在點擊當下跳出登入視窗），再產生檔案
-      const token = await requestDriveToken();
-      const blob = format === 'pdf' ? await getPdfBlob() : await getExcelBlob();
-      if (!blob) throw { error: 'BLOB_GEN_FAILED' };
-      const file = await uploadFileToDrive(token, blob, `${baseFileName}.${format === 'pdf' ? 'pdf' : 'xlsx'}`, MIME[format]);
-      setFileUrl(file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`);
+      if (method === 'google') {
+        // 先取得授權（必須在點擊當下跳出登入視窗），再產生檔案
+        const token = await requestDriveToken();
+        const blob = format === 'pdf' ? await getPdfBlob() : await getExcelBlob();
+        if (!blob) throw { error: 'BLOB_GEN_FAILED' };
+        const file = await uploadFileToDrive(token, blob, fileName, MIME[format]);
+        setUploadedName(file.name);
+        setFileUrl(file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`);
+      } else {
+        const blob = format === 'pdf' ? await getPdfBlob() : await getExcelBlob();
+        if (!blob) throw { error: 'BLOB_GEN_FAILED' };
+        const file = await uploadViaRelay(blob, fileName, MIME[format]);
+        setUploadedName(file.name);
+      }
       setStatus('success');
     } catch (error) {
       if (isDismissed(error)) {
@@ -66,7 +89,7 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
         return;
       }
       console.error('Upload error:', error);
-      setErrorDetail(describeDriveError(error, origin));
+      setErrorDetail(describeUploadError(error, origin));
       setStatus('error');
     }
   };
@@ -97,7 +120,12 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
           <option value="pdf">PDF</option>
           <option value="excel">Excel</option>
         </select>
-        <button type="button" onClick={handleUpload} disabled={status === 'uploading'} className="btn btn-secondary -ml-px rounded-l-none">
+        <button
+          type="button"
+          onClick={() => upload(status === 'error' ? lastMethod : useRelay ? 'relay' : 'google')}
+          disabled={status === 'uploading'}
+          className="btn btn-secondary -ml-px rounded-l-none"
+        >
           {status === 'uploading' ? (
             <>
               <Spinner />
@@ -128,7 +156,24 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
           </span>
         </a>
       )}
-      {status === 'error' && <span className="text-sm font-medium text-fail-deep">{tr('uploadError')}</span>}
+      {status === 'success' && !fileUrl && (
+        <p role="status" className="inline-flex flex-wrap items-center gap-x-1.5 text-sm font-semibold text-pass-deep">
+          <FaCheckCircle aria-hidden className="h-4 w-4" />
+          {tr('uploadedToFolder')}
+          {uploadedName && <span className="font-normal text-ink-soft">（{uploadedName}）</span>}
+        </p>
+      )}
+      {status === 'error' && (
+        <span className="inline-flex flex-wrap items-center gap-x-2 text-sm font-medium text-fail-deep">
+          {tr('uploadError')}
+          {useRelay && lastMethod === 'relay' && (
+            <button type="button" onClick={() => upload('google')} className="btn btn-quiet btn-sm text-ink">
+              <FaGoogle aria-hidden className="h-3.5 w-3.5" />
+              {tr('useGoogleAccount')}
+            </button>
+          )}
+        </span>
+      )}
 
       <div ref={guideRef} className="relative">
         <button type="button" onClick={() => setShowGuide((value) => !value)} aria-expanded={showGuide} className="btn btn-quiet btn-sm">
@@ -139,10 +184,21 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
         {showGuide && (
           <div className="dialog-in absolute left-0 top-full z-40 mt-2 max-h-[70vh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-white p-5 text-sm leading-relaxed shadow-lift sm:left-auto sm:right-0">
             <h4 className="font-semibold">雲端上傳設定（管理者用）</h4>
+            <p className="mt-1 text-ink-soft">
+              目前上傳方式：
+              <span className="font-semibold text-ink">{useRelay ? '中繼上傳（檢查人員不用登入）' : 'Google 帳號登入（尚未設定中繼網址）'}</span>
+            </p>
 
             {errorDetail && <p className="mt-3 rounded-md border border-fail/30 bg-fail-tint px-3 py-2 text-fail-deep">{errorDetail}</p>}
 
-            <div className="mt-4 rounded-md border border-mark-deep/30 bg-mark-tint/70 p-3">
+            {!useRelay && (
+              <p className="mt-3 rounded-md border border-mark-deep/30 bg-mark-tint/70 p-3 text-ink-soft">
+                想讓檢查人員不用登入：照「免登入雲端上傳設定教學」部署 Apps Script，再把網址設成 Vercel 環境變數 VITE_UPLOAD_ENDPOINT 並重新部署。
+              </p>
+            )}
+
+            <h5 className="mt-5 font-semibold text-ink">{useRelay ? '備用方式：Google 帳號登入上傳' : 'Google 帳號登入上傳'}</h5>
+            <div className="mt-2 rounded-md border border-mark-deep/30 bg-mark-tint/70 p-3">
               <p className="flex items-center gap-2 font-semibold text-ink">
                 <FaLockOpen aria-hidden className="h-3.5 w-3.5 text-mark-deep" />
                 解除 403 存取限制
@@ -152,7 +208,7 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
                 <li>在「發布狀態」下按「發布應用程式」。</li>
                 <li>狀態從「測試中」變成「正式版」後，任何帳號都能登入。</li>
               </ol>
-              <p className="mt-2 text-xs text-ink-soft">登入時若出現警告畫面，按「進階」再按「前往（不安全）」即可使用。</p>
+              <p className="mt-2 text-xs text-ink-soft">登入的帳號必須是「外國人宿舍巡檢資料夾」的編輯者，才能上傳。</p>
             </div>
 
             <div className="mt-3 rounded-md border border-rule p-3">
@@ -165,8 +221,6 @@ const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getEx
                 </button>
               </div>
             </div>
-
-            <p className="mt-3 text-ink-soft">也要確認 Google Cloud 專案已啟用「Google Drive API」。</p>
           </div>
         )}
       </div>

@@ -31,26 +31,38 @@ npx vercel        # 第一次會要求登入並建立專案
 npx vercel --prod # 部署正式版
 ```
 
-### 部署後一定要做：Google 雲端上傳的網址授權
+### 免登入雲端上傳（建議）
 
-「上傳至雲端」和「備份到雲端硬碟」使用 Google 登入。部署後網址會變成 `https://你的專案.vercel.app`，必須把這個網址加入 Google Cloud Console，否則會出現 400 錯誤：
+「上傳至雲端」和「備份到雲端硬碟」可以透過 Google Apps Script 中繼程式上傳，檢查人員不用登入 Google：
+
+1. 用資料夾擁有者的帳號，把 `apps-script/Code.gs` 貼到 script.google.com 的新專案。
+2. 執行一次 `testSetup` 完成授權，再部署成「網頁應用程式」（執行身分：我；誰可以存取：所有人）。
+3. 把部署後拿到、結尾為 `/exec` 的網址設成 Vercel 環境變數 `VITE_UPLOAD_ENDPOINT`，然後 Redeploy。
+
+每一步的畫面操作請看「宿舍評估工具：免登入雲端上傳設定教學」文件。沒有設定 `VITE_UPLOAD_ENDPOINT` 時，網站會改用 Google 帳號登入上傳。
+
+### 備用方式：Google 帳號登入上傳的網址授權
+
+使用 Google 帳號登入上傳時，部署後的網址（`https://你的專案.vercel.app`）必須加入 Google Cloud Console，否則會出現 400 錯誤：
 
 1. Google Cloud Console → **API 和服務 → 憑證** → 點選目前使用的 OAuth 2.0 用戶端。
 2. 在 **已授權的 JavaScript 來源** 加入 Vercel 網址（若有自訂網域也一起加入）。
 3. 儲存後約需數分鐘生效。
 
-網頁上的「雲端設定說明」會顯示目前網址，可以直接複製。
+網頁上的「雲端設定說明」會顯示目前網址，可以直接複製。登入的帳號必須是目標資料夾的編輯者。
 
-### 選用：用環境變數設定 Google 用戶端與資料夾
+### 環境變數
 
-預設值寫在 `constants/googleConfig.ts`。如果想在 Vercel 上更換，可在 **Project Settings → Environment Variables** 設定：
+預設值寫在 `constants/googleConfig.ts`。要在 Vercel 上設定或更換，到 **Project Settings → Environment Variables**：
 
 | 變數 | 用途 |
 | --- | --- |
-| `VITE_GOOGLE_CLIENT_ID` | Google OAuth 用戶端 ID |
-| `VITE_DRIVE_FOLDER_ID` | 上傳的目標雲端硬碟資料夾 ID |
+| `VITE_UPLOAD_ENDPOINT` | Apps Script 中繼網址（結尾 `/exec`）；有設定才會啟用免登入上傳 |
+| `VITE_UPLOAD_KEY` | 通關碼，必須和 `apps-script/Code.gs` 的 `UPLOAD_KEY` 相同（不設定時用程式內的預設值） |
+| `VITE_GOOGLE_CLIENT_ID` | 備用登入上傳的 Google OAuth 用戶端 ID |
+| `VITE_DRIVE_FOLDER_ID` | 備用登入上傳的目標資料夾 ID |
 
-設定後需要重新部署才會生效。
+設定後需要重新部署（Redeploy）才會生效。
 
 ## 資料儲存
 
@@ -88,9 +100,10 @@ components/
 constants/
   translations.ts           六種語言的所有文字
   checklistData.ts          檢查項目清單
-  googleConfig.ts           Google 用戶端與資料夾設定
+  googleConfig.ts           雲端上傳設定（中繼網址、通關碼、Google 用戶端與資料夾）
 contexts/LanguageContext.ts 語言切換與翻譯函式
-utils/                      PDF、Excel、照片壓縮、Google 雲端、共用計算
+utils/                      PDF、Excel、照片壓縮、雲端上傳、共用計算
+apps-script/Code.gs         免登入上傳的 Google Apps Script 中繼程式
 ```
 
 設計規範（顏色、字型、版面原則）請見 `DESIGN.md`。

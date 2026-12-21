@@ -1,8 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { FaCloudUploadAlt, FaDatabase, FaFileDownload, FaFileUpload, FaTrashAlt } from 'react-icons/fa';
+import { FaCloudUploadAlt, FaDatabase, FaFileDownload, FaFileUpload, FaGoogle, FaTrashAlt } from 'react-icons/fa';
 import { LanguageContext } from '../contexts/LanguageContext';
 import { BackupData, ChecklistAnswers, ReportInfo } from '../types';
-import { requestDriveToken, uploadFileToDrive, isDismissed } from '../utils/googleDrive';
+import { isDismissed, relayEnabled, requestDriveToken, uploadFileToDrive, uploadViaRelay, UploadMethod } from '../utils/googleDrive';
 import { downloadBlob, safeFileName, todayISO } from '../utils/report';
 import Bi from './Bi';
 import { Spinner } from './ui';
@@ -56,18 +56,29 @@ const DataManagement: React.FC<DataManagementProps> = ({ reportInfo, checklistAn
     setMessage(null);
   };
 
-  const handleCloudBackup = async () => {
+  // 有設定中繼網址時免登入；失敗時可以改用 Google 帳號
+  const useRelay = relayEnabled();
+  const [offerGoogle, setOfferGoogle] = useState(false);
+
+  const handleCloudBackup = async (method: UploadMethod = useRelay ? 'relay' : 'google') => {
     if (cloudBusy) return;
     setCloudBusy(true);
     setMessage(null);
+    setOfferGoogle(false);
     try {
-      const token = await requestDriveToken();
-      await uploadFileToDrive(token, new Blob([backupJson()], { type: 'application/json' }), backupName('data-backup'), 'application/json');
+      if (method === 'google') {
+        // 先跳出登入視窗（必須在點擊當下）
+        const token = await requestDriveToken();
+        await uploadFileToDrive(token, new Blob([backupJson()], { type: 'application/json' }), backupName('data-backup'), 'application/json');
+      } else {
+        await uploadViaRelay(new Blob([backupJson()], { type: 'application/json' }), backupName('data-backup'), 'application/json');
+      }
       setMessage({ tone: 'ok', text: tr('cloudBackupDone') });
     } catch (error) {
       if (!isDismissed(error)) {
         console.error('Cloud backup error:', error);
         setMessage({ tone: 'error', text: tr('cloudBackupFailed') });
+        setOfferGoogle(method === 'relay');
       }
     } finally {
       setCloudBusy(false);
@@ -131,7 +142,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ reportInfo, checklistAn
               <FaFileUpload aria-hidden className="h-4 w-4 shrink-0" />
               <Bi k="importBackup" inline />
             </button>
-            <button type="button" onClick={handleCloudBackup} disabled={cloudBusy} className="btn btn-secondary justify-start text-left">
+            <button type="button" onClick={() => handleCloudBackup()} disabled={cloudBusy} className="btn btn-secondary justify-start text-left">
               {cloudBusy ? <Spinner /> : <FaCloudUploadAlt aria-hidden className="h-4 w-4 shrink-0" />}
               {cloudBusy ? tr('uploading') : <Bi k="cloudBackup" inline />}
             </button>
@@ -141,6 +152,12 @@ const DataManagement: React.FC<DataManagementProps> = ({ reportInfo, checklistAn
             <p role="status" className={`mt-3 text-sm font-medium ${message.tone === 'ok' ? 'text-pass-deep' : 'text-fail-deep'}`}>
               {message.text}
             </p>
+          )}
+          {offerGoogle && (
+            <button type="button" onClick={() => handleCloudBackup('google')} disabled={cloudBusy} className="btn btn-quiet btn-sm mt-1 text-ink">
+              <FaGoogle aria-hidden className="h-3.5 w-3.5" />
+              {tr('useGoogleAccount')}
+            </button>
           )}
 
           <div className="mt-4 border-t border-rule pt-4">
