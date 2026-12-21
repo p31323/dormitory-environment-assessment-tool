@@ -130,7 +130,7 @@ export const describeUploadError = (error: unknown, origin: string): string => {
   switch (code) {
     // 中繼程式
     case 'RELAY_NETWORK':
-      return '連不到中繼網址。請確認網路連線，以及 Vercel 的 VITE_UPLOAD_ENDPOINT 是完整的網址（https:// 開頭、/exec 結尾）。';
+      return '連不到中繼網址。請先確認網路連線，再用無痕視窗打開中繼網址（Apps Script「管理部署作業」裡的網頁應用程式網址）：出現 Google 登入畫面，代表部署的「誰可以存取」不是「所有人」；打不開，代表網址有誤或部署已封存。';
     case 'RELAY_HTTP':
       return `中繼網址回應錯誤（${status ?? '?'}）。請確認用的是「部署」後拿到、結尾為 /exec 的網址。`;
     case 'RELAY_BAD_RESPONSE':

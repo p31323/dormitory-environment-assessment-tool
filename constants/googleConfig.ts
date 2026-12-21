@@ -4,11 +4,17 @@
 
 /**
  * 免登入上傳：Google Apps Script 中繼程式的網址（結尾是 /exec）。
- * 有設定時，「上傳至雲端」與「備份到雲端硬碟」都會走中繼，檢查人員不用登入 Google。
- * 沒設定時，改用 Google 帳號登入上傳。
- * Vercel 環境變數：VITE_UPLOAD_ENDPOINT
+ * 「上傳至雲端」與「備份到雲端硬碟」都會走中繼，檢查人員不用登入 Google；
+ * 中繼失敗時，畫面上可以改用 Google 帳號登入上傳。
+ *
+ * 預設值是 2026/12/21 部署的「宿舍報告上傳中繼」（第 1 版）。
+ * 之後如果按了「新增部署作業」、網址變了，在 Vercel 設定環境變數 VITE_UPLOAD_ENDPOINT
+ * 就會改用新網址，不用改程式。
  */
-export const UPLOAD_ENDPOINT: string = import.meta.env.VITE_UPLOAD_ENDPOINT || '';
+const DEFAULT_UPLOAD_ENDPOINT =
+  'https://script.google.com/macros/s/AKfycbyVRsFMvVJFrhlH2do_y4FjCnDXYP33EiAzu63zlloowO_IGrvXiKMYQhizcgddnu6VpA/exec';
+
+export const UPLOAD_ENDPOINT: string = (import.meta.env.VITE_UPLOAD_ENDPOINT || '').trim() || DEFAULT_UPLOAD_ENDPOINT;
 
 /**
  * 通關碼：必須和 Apps Script 程式（apps-script/Code.gs）裡的 UPLOAD_KEY 一模一樣。

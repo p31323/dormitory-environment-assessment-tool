@@ -37,9 +37,12 @@ npx vercel --prod # 部署正式版
 
 1. 用資料夾擁有者的帳號，把 `apps-script/Code.gs` 貼到 script.google.com 的新專案。
 2. 執行一次 `testSetup` 完成授權，再部署成「網頁應用程式」（執行身分：我；誰可以存取：所有人）。
-3. 把部署後拿到、結尾為 `/exec` 的網址設成 Vercel 環境變數 `VITE_UPLOAD_ENDPOINT`，然後 Redeploy。
+3. 部署後拿到、結尾為 `/exec` 的網址已經寫進 `constants/googleConfig.ts`（2026/12/21 第 1 版），照平常方式部署網站即可。
 
-每一步的畫面操作請看「宿舍評估工具：免登入雲端上傳設定教學」文件。沒有設定 `VITE_UPLOAD_ENDPOINT` 時，網站會改用 Google 帳號登入上傳。
+每一步的畫面操作請看「宿舍評估工具：免登入雲端上傳設定教學」文件。中繼上傳失敗時，畫面上可以改用 Google 帳號登入上傳。
+
+- 換了網址（按了「新增部署作業」）：把新網址設成 Vercel 環境變數 `VITE_UPLOAD_ENDPOINT` 再 Redeploy，不用改程式。改程式內容請用「管理部署作業」→ 編輯 → 新版本，網址就不會變。
+- 暫時關閉收件口：Apps Script「部署」→「管理部署作業」→ 編輯那一筆，把「誰可以存取」改成「只有我」；改回「所有人」就恢復，網址不變。
 
 ### 備用方式：Google 帳號登入上傳的網址授權
 
@@ -57,7 +60,7 @@ npx vercel --prod # 部署正式版
 
 | 變數 | 用途 |
 | --- | --- |
-| `VITE_UPLOAD_ENDPOINT` | Apps Script 中繼網址（結尾 `/exec`）；有設定才會啟用免登入上傳 |
+| `VITE_UPLOAD_ENDPOINT` | Apps Script 中繼網址（結尾 `/exec`）；不設定時用程式內的預設網址 |
 | `VITE_UPLOAD_KEY` | 通關碼，必須和 `apps-script/Code.gs` 的 `UPLOAD_KEY` 相同（不設定時用程式內的預設值） |
 | `VITE_GOOGLE_CLIENT_ID` | 備用登入上傳的 Google OAuth 用戶端 ID |
 | `VITE_DRIVE_FOLDER_ID` | 備用登入上傳的目標資料夾 ID |
