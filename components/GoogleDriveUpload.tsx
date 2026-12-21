@@ -1,231 +1,177 @@
-
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { FaCheckCircle, FaCloudUploadAlt, FaCopy, FaExternalLinkAlt, FaLockOpen, FaQuestionCircle, FaRedo } from 'react-icons/fa';
 import { LanguageContext } from '../contexts/LanguageContext';
-import { FaFilePdf, FaFileExcel, FaCheckCircle, FaExclamationCircle, FaExternalLinkAlt, FaQuestionCircle, FaCloudUploadAlt, FaCaretDown, FaCopy, FaLockOpen, FaCommentDots } from 'react-icons/fa';
+import { describeDriveError, isDismissed, requestDriveToken, uploadFileToDrive } from '../utils/googleDrive';
+import Bi from './Bi';
+import { Spinner } from './ui';
 
 interface GoogleDriveUploadProps {
-    getPdfBlob: () => Promise<Blob | null>;
-    getExcelBlob: () => Promise<Blob | null>;
-    baseFileName: string;
+  getPdfBlob: () => Promise<Blob | null>;
+  getExcelBlob: () => Promise<Blob | null>;
+  baseFileName: string;
 }
 
-const CLIENT_ID = '211134551544-ebes70u90l205o19p7eemcecr2mvk2u7.apps.googleusercontent.com';
-const FOLDER_ID = '11_Bdd1tKHTAR-CJ79o-0ShE5VLB3objg';
+type UploadStatus = 'idle' | 'uploading' | 'success' | 'error';
+
+const MIME = {
+  pdf: 'application/pdf',
+  excel: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+} as const;
 
 const GoogleDriveUpload: React.FC<GoogleDriveUploadProps> = ({ getPdfBlob, getExcelBlob, baseFileName }) => {
-    const { t } = useContext(LanguageContext);
-    const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
-    const [fileUrl, setFileUrl] = useState<string | null>(null);
-    const [showGuide, setShowGuide] = useState(false);
-    const [uploadFormat, setUploadFormat] = useState<'pdf' | 'excel'>('pdf');
-    const [showDropdown, setShowDropdown] = useState(false);
-    const [copyFeedback, setCopyFeedback] = useState(false);
-    const [isLineBrowser, setIsLineBrowser] = useState(false);
+  const { tr } = useContext(LanguageContext);
+  const [status, setStatus] = useState<UploadStatus>('idle');
+  const [format, setFormat] = useState<'pdf' | 'excel'>('pdf');
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const guideRef = useRef<HTMLDivElement>(null);
+  const origin = window.location.origin;
 
-    const currentOrigin = window.location.origin;
-
-    useEffect(() => {
-        const ua = navigator.userAgent || navigator.vendor || (window as any).opera;
-        if (ua.indexOf('Line') > -1) {
-            setIsLineBrowser(true);
-        }
-    }, []);
-
-    const copyToClipboard = () => {
-        navigator.clipboard.writeText(currentOrigin);
-        setCopyFeedback(true);
-        setTimeout(() => setCopyFeedback(false), 2000);
+  useEffect(() => {
+    if (!showGuide) return;
+    const handlePointer = (event: MouseEvent | TouchEvent) => {
+      if (guideRef.current && !guideRef.current.contains(event.target as Node)) setShowGuide(false);
     };
-
-    const handleUpload = async () => {
-        if (status === 'uploading') return;
-
-        if (isLineBrowser) {
-            alert(`${t('lineWarningTitle')}\n\n${t('lineWarningDesc')}`);
-            return;
-        }
-        
-        setStatus('uploading');
-        setFileUrl(null);
-        setShowDropdown(false);
-
-        try {
-            const tokenResponse = await new Promise<any>((resolve, reject) => {
-                if (!(window as any).google?.accounts?.oauth2) {
-                    return reject({ error: 'SDK_NOT_LOADED' });
-                }
-                const client = (window as any).google.accounts.oauth2.initTokenClient({
-                    client_id: CLIENT_ID,
-                    scope: 'https://www.googleapis.com/auth/drive.file',
-                    callback: (resp: any) => {
-                        if (resp.error) reject(resp);
-                        else resolve(resp);
-                    },
-                });
-                client.requestAccessToken({ prompt: 'select_account' });
-            });
-
-            const accessToken = tokenResponse.access_token;
-            
-            let blob: Blob | null = null;
-            let mimeType = '';
-            let finalFileName = '';
-
-            if (uploadFormat === 'pdf') {
-                blob = await getPdfBlob();
-                mimeType = 'application/pdf';
-                finalFileName = `${baseFileName}.pdf`;
-            } else {
-                blob = await getExcelBlob();
-                mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-                finalFileName = `${baseFileName}.xlsx`;
-            }
-
-            if (!blob) throw { error: 'BLOB_GEN_FAILED' };
-
-            const metadata = {
-                name: finalFileName,
-                parents: [FOLDER_ID],
-                mimeType: mimeType,
-            };
-
-            const boundary = '-------314159265358979323846';
-            const delimiter = "\r\n--" + boundary + "\r\n";
-            const close_delim = "\r\n--" + boundary + "--";
-
-            const reader = new FileReader();
-            reader.readAsArrayBuffer(blob);
-            
-            const uploadedFile = await new Promise<any>((resolve, reject) => {
-                reader.onload = async () => {
-                    try {
-                        const uint8Array = new Uint8Array(reader.result as ArrayBuffer);
-                        let binary = '';
-                        for (let i = 0; i < uint8Array.byteLength; i++) {
-                            binary += String.fromCharCode(uint8Array[i]);
-                        }
-                        const base64Data = btoa(binary);
-
-                        const body = delimiter +
-                            'Content-Type: application/json\r\n\r\n' + JSON.stringify(metadata) +
-                            delimiter +
-                            'Content-Type: ' + mimeType + '\r\n' +
-                            'Content-Transfer-Encoding: base64\r\n\r\n' + base64Data +
-                            close_delim;
-
-                        const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink', {
-                            method: 'POST',
-                            headers: {
-                                Authorization: `Bearer ${accessToken}`,
-                                'Content-Type': 'multipart/related; boundary="' + boundary + '"',
-                            },
-                            body: body,
-                        });
-
-                        if (!response.ok) {
-                            const errorData = await response.json();
-                            return reject({ error: 'API_RESPONSE_ERROR', details: errorData });
-                        }
-                        const data = await response.json();
-                        resolve(data);
-                    } catch (e) { reject(e); }
-                };
-            });
-
-            setFileUrl(uploadedFile.webViewLink || `https://drive.google.com/file/d/${uploadedFile.id}/view`);
-            setStatus('success');
-            setTimeout(() => { if(status === 'success') setStatus('idle'); }, 15000);
-
-        } catch (err: any) {
-            console.error('Upload Error:', err);
-            setStatus('error');
-            alert(`${t('uploadError')}\n\n(Code: ${err.error || 'unknown'})`);
-        }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowGuide(false);
     };
+    document.addEventListener('mousedown', handlePointer);
+    document.addEventListener('touchstart', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointer);
+      document.removeEventListener('touchstart', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showGuide]);
 
-    return (
-        <div className="flex flex-col items-end space-y-2 relative">
-            <div className="flex items-center space-x-2">
-                {isLineBrowser && (
-                    <div className="bg-orange-50 text-orange-700 text-[10px] px-2 py-1 rounded border border-orange-200 flex items-center animate-pulse">
-                        <FaCommentDots className="mr-1" />
-                        {t('lineTip')}
-                    </div>
-                )}
+  const handleUpload = async () => {
+    if (status === 'uploading') return;
+    setStatus('uploading');
+    setFileUrl(null);
+    setErrorDetail(null);
+    try {
+      // 先取得授權（必須在點擊當下跳出登入視窗），再產生檔案
+      const token = await requestDriveToken();
+      const blob = format === 'pdf' ? await getPdfBlob() : await getExcelBlob();
+      if (!blob) throw { error: 'BLOB_GEN_FAILED' };
+      const file = await uploadFileToDrive(token, blob, `${baseFileName}.${format === 'pdf' ? 'pdf' : 'xlsx'}`, MIME[format]);
+      setFileUrl(file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`);
+      setStatus('success');
+    } catch (error) {
+      if (isDismissed(error)) {
+        setStatus('idle');
+        return;
+      }
+      console.error('Upload error:', error);
+      setErrorDetail(describeDriveError(error, origin));
+      setStatus('error');
+    }
+  };
 
-                {status === 'success' && fileUrl && (
-                    <a 
-                        href={fileUrl} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-1 text-xs font-bold text-blue-700 bg-blue-50 px-4 py-3 rounded-xl border border-blue-200 hover:bg-blue-100 transition-all shadow-sm animate-bounce"
-                    >
-                        <FaExternalLinkAlt size={10} />
-                        <span>{t('openBackupFile')}</span>
-                    </a>
-                )}
+  const copyOrigin = async () => {
+    try {
+      await navigator.clipboard.writeText(origin);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* 剪貼簿不可用時忽略 */
+    }
+  };
 
-                <div className="relative flex items-stretch">
-                    <button
-                        onClick={() => setShowDropdown(!showDropdown)}
-                        className={`flex items-center space-x-1 px-3 rounded-l-xl border-2 border-r-0 transition-all ${
-                            uploadFormat === 'pdf' ? 'text-red-600 border-red-500 hover:bg-red-50' : 'text-green-600 border-green-500 hover:bg-green-50'
-                        }`}
-                    >
-                        {uploadFormat === 'pdf' ? <FaFilePdf /> : <FaFileExcel />}
-                        <FaCaretDown size={10} />
-                    </button>
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex items-stretch">
+        <label htmlFor="drive-format" className="sr-only">
+          {tr('chooseFormat')}
+        </label>
+        <select
+          id="drive-format"
+          value={format}
+          onChange={(event) => setFormat(event.target.value as 'pdf' | 'excel')}
+          disabled={status === 'uploading'}
+          className="field w-auto rounded-r-none py-2 pl-3 text-sm font-semibold"
+        >
+          <option value="pdf">PDF</option>
+          <option value="excel">Excel</option>
+        </select>
+        <button type="button" onClick={handleUpload} disabled={status === 'uploading'} className="btn btn-secondary -ml-px rounded-l-none">
+          {status === 'uploading' ? (
+            <>
+              <Spinner />
+              {tr('uploading')}
+            </>
+          ) : status === 'error' ? (
+            <>
+              <FaRedo aria-hidden className="h-3.5 w-3.5" />
+              {tr('retryUpload')}
+            </>
+          ) : (
+            <>
+              <FaCloudUploadAlt aria-hidden className="h-4 w-4" />
+              <Bi k="uploadToDrive" inline />
+            </>
+          )}
+        </button>
+      </div>
 
-                    <button
-                        onClick={handleUpload}
-                        disabled={status === 'uploading'}
-                        className={`flex items-center space-x-2 font-black py-3 px-6 rounded-r-xl transition-all shadow-md ${
-                            status === 'success' ? 'bg-green-500 text-white border-2 border-green-500' : 
-                            status === 'error' ? 'bg-red-500 text-white border-2 border-red-500' : 
-                            uploadFormat === 'pdf' 
-                                ? 'bg-white text-red-600 border-2 border-red-500 hover:bg-red-50' 
-                                : 'bg-white text-green-600 border-2 border-green-500 hover:bg-green-50'
-                        }`}
-                    >
-                        {status === 'uploading' ? (
-                            <div className="flex items-center space-x-2">
-                                <svg className="animate-spin h-4 w-4 text-current" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                <span>{t('uploading')}</span>
-                            </div>
-                        ) : status === 'success' ? (
-                            <><FaCheckCircle /><span>{t('uploadSuccess')}</span></>
-                        ) : status === 'error' ? (
-                            <><FaExclamationCircle /><span>{t('uploadError')}</span></>
-                        ) : (
-                            <><FaCloudUploadAlt /><span>{t('uploadToDrive')} ({uploadFormat.toUpperCase()})</span></>
-                        )}
-                    </button>
+      {status === 'success' && fileUrl && (
+        <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-pass-deep underline-offset-4 hover:underline">
+          <FaCheckCircle aria-hidden className="h-4 w-4" />
+          {tr('uploadSuccess')}
+          <span className="sr-only">: </span>
+          <span className="inline-flex items-center gap-1 font-medium">
+            {tr('openUploadedFile')}
+            <FaExternalLinkAlt aria-hidden className="h-3 w-3" />
+          </span>
+        </a>
+      )}
+      {status === 'error' && <span className="text-sm font-medium text-fail-deep">{tr('uploadError')}</span>}
 
-                    {showDropdown && (
-                        <div className="absolute top-full left-0 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-xl z-50 overflow-hidden">
-                            <button 
-                                onClick={() => { setUploadFormat('pdf'); setShowDropdown(false); }}
-                                className={`w-full flex items-center space-x-3 px-4 py-3 text-sm transition-colors ${uploadFormat === 'pdf' ? 'bg-red-50 text-red-700 font-bold' : 'hover:bg-gray-50 text-gray-700'}`}
-                            >
-                                <FaFilePdf className="text-red-500" />
-                                <span>PDF</span>
-                            </button>
-                            <button 
-                                onClick={() => { setUploadFormat('excel'); setShowDropdown(false); }}
-                                className={`w-full flex items-center space-x-3 px-4 py-3 text-sm transition-colors ${uploadFormat === 'excel' ? 'bg-green-50 text-green-700 font-bold' : 'hover:bg-gray-50 text-gray-700'}`}
-                            >
-                                <FaFileExcel className="text-green-500" />
-                                <span>Excel</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
+      <div ref={guideRef} className="relative">
+        <button type="button" onClick={() => setShowGuide((value) => !value)} aria-expanded={showGuide} className="btn btn-quiet btn-sm">
+          <FaQuestionCircle aria-hidden className="h-3.5 w-3.5" />
+          {tr('driveSetupGuide')}
+        </button>
+
+        {showGuide && (
+          <div className="dialog-in absolute left-0 top-full z-40 mt-2 max-h-[70vh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-white p-5 text-sm leading-relaxed shadow-lift sm:left-auto sm:right-0">
+            <h4 className="font-semibold">雲端上傳設定（管理者用）</h4>
+
+            {errorDetail && <p className="mt-3 rounded-md border border-fail/30 bg-fail-tint px-3 py-2 text-fail-deep">{errorDetail}</p>}
+
+            <div className="mt-4 rounded-md border border-mark-deep/30 bg-mark-tint/70 p-3">
+              <p className="flex items-center gap-2 font-semibold text-ink">
+                <FaLockOpen aria-hidden className="h-3.5 w-3.5 text-mark-deep" />
+                解除 403 存取限制
+              </p>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink-soft">
+                <li>前往 Google Cloud Console 的「OAuth 同意畫面」。</li>
+                <li>在「發布狀態」下按「發布應用程式」。</li>
+                <li>狀態從「測試中」變成「正式版」後，任何帳號都能登入。</li>
+              </ol>
+              <p className="mt-2 text-xs text-ink-soft">登入時若出現警告畫面，按「進階」再按「前往（不安全）」即可使用。</p>
             </div>
-        </div>
-    );
+
+            <div className="mt-3 rounded-md border border-rule p-3">
+              <p className="font-semibold text-ink">已授權的 JavaScript 來源</p>
+              <p className="mt-1 text-xs text-ink-soft">Google Cloud Console 的 OAuth 用戶端必須加入這個網址（部署到 Vercel 後也要加入 Vercel 網址）：</p>
+              <div className="mt-2 flex items-center gap-2 rounded border border-rule bg-desk px-2 py-1.5">
+                <code className="min-w-0 flex-1 break-all text-xs text-ink">{origin}</code>
+                <button type="button" onClick={copyOrigin} className={`btn btn-sm shrink-0 ${copied ? 'btn-primary' : 'btn-secondary'}`} aria-label="複製網址">
+                  {copied ? <FaCheckCircle aria-hidden className="h-3.5 w-3.5" /> : <FaCopy aria-hidden className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            <p className="mt-3 text-ink-soft">也要確認 Google Cloud 專案已啟用「Google Drive API」。</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export default GoogleDriveUpload;

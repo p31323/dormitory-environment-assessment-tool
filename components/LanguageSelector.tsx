@@ -1,33 +1,29 @@
-
 import React, { useContext } from 'react';
-import { LanguageContext } from '../contexts/LanguageContext';
+import { FaGlobeAsia } from 'react-icons/fa';
 import { supportedLanguages } from '../constants/translations';
+import { LanguageContext } from '../contexts/LanguageContext';
 import { LanguageCode } from '../types';
-import { FaGlobe } from 'react-icons/fa';
 
 const LanguageSelector: React.FC = () => {
-    const { language, setLanguage } = useContext(LanguageContext);
+  const { language, setLanguage, tr } = useContext(LanguageContext);
 
-    const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        setLanguage(e.target.value as LanguageCode);
-    };
-
-    return (
-        <div className="relative inline-block">
-            <FaGlobe className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <select
-                value={language}
-                onChange={handleLanguageChange}
-                className="pl-9 pr-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white"
-            >
-                {supportedLanguages.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                        {lang.name}
-                    </option>
-                ))}
-            </select>
-        </div>
-    );
+  return (
+    <label className="relative block">
+      <span className="sr-only">{tr('language')}</span>
+      <FaGlobeAsia aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+      <select
+        value={language}
+        onChange={(event) => setLanguage(event.target.value as LanguageCode)}
+        className="field w-auto max-w-[9.5rem] cursor-pointer truncate py-2 pl-9 text-[15px] font-medium sm:max-w-[13.5rem]"
+      >
+        {supportedLanguages.map((lang) => (
+          <option key={lang.code} value={lang.code}>
+            {lang.code === 'zh-TW' ? lang.name : `${lang.name}（${lang.zhName}）`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 };
 
 export default LanguageSelector;

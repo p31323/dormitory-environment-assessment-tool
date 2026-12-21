@@ -1,0 +1,270 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   基礎
+   ------------------------------------------------------------------ */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-desk font-sans text-ink antialiased;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 泰文有上下標聲調符號，需要較寬的行距 */
+  html:lang(th) body {
+    line-height: 1.75;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.ink.DEFAULT');
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: theme('colors.mark.tint');
+  }
+
+  /* 產生 PDF 的 html2canvas 會用一張沒有 class 的 <img> 量測文字基線。
+     Tailwind 預設把 img 設成 block，會讓 PDF 裡每一行字都往下偏，這裡還原成 inline。 */
+  img:not([class]) {
+    display: inline;
+  }
+
+  /* iOS 的日期欄位在沒有值時會塌陷 */
+  input[type='date'] {
+    min-height: 44px;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
+/* ------------------------------------------------------------------
+   元件
+   ------------------------------------------------------------------ */
+@layer components {
+  /* 雙語標籤：選定語言在上、中文在下 */
+  .bi {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+  }
+  .bi-inline {
+    display: inline;
+  }
+  .bi-sub {
+    font-size: 0.8125em;
+    font-weight: 400;
+    line-height: 1.35;
+    color: theme('colors.ink.soft');
+  }
+  .bi-inline .bi-sub {
+    margin-left: 0.4em;
+    /* 中文整段換行，不要被拆成兩半 */
+    white-space: nowrap;
+  }
+  .on-color .bi-sub {
+    color: inherit;
+    opacity: 0.82;
+  }
+
+  /* 按鈕 */
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-md border border-transparent px-4 py-2.5 text-center text-[15px] font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    min-height: 44px;
+  }
+  .btn:focus-visible {
+    @apply outline-none ring-2 ring-ink ring-offset-2 ring-offset-mark;
+  }
+  .btn-lg {
+    @apply px-5 py-3 text-base;
+    min-height: 52px;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-sm;
+    min-height: 36px;
+  }
+  .btn-icon {
+    @apply px-0;
+    width: 44px;
+  }
+  .btn-primary {
+    @apply bg-ink text-white hover:bg-ink-hover active:bg-ink-press;
+  }
+  .btn-secondary {
+    @apply border-rule-strong bg-white text-ink hover:border-ink;
+  }
+  .btn-quiet {
+    @apply bg-transparent text-ink-soft hover:bg-ink/5 hover:text-ink;
+  }
+  .btn-danger {
+    @apply border-fail/40 bg-white text-fail-deep hover:border-fail hover:bg-fail-tint;
+  }
+  .btn-danger-solid {
+    @apply bg-fail text-white hover:bg-fail-deep;
+  }
+
+  /* 輸入欄位 */
+  .field {
+    @apply block w-full rounded border border-rule-strong bg-white px-3 py-2.5 text-base leading-snug text-ink transition-colors placeholder:text-ink-faint hover:border-ink-soft;
+    min-height: 44px;
+  }
+  .field:focus {
+    @apply border-ink outline-none ring-[3px] ring-mark;
+  }
+  .field[aria-invalid='true'] {
+    @apply border-mark-deep bg-mark-tint;
+  }
+  @screen md {
+    .field {
+      font-size: 15px;
+    }
+  }
+  select.field {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%234A5866' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 0.75rem;
+    padding-right: 2.25rem;
+  }
+  textarea.field {
+    min-height: 4.75rem;
+    resize: vertical;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+
+  /* 小標籤 */
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums;
+  }
+  .chip-fail {
+    @apply bg-fail-tint text-fail-deep;
+  }
+  .chip-pass {
+    @apply bg-pass-tint text-pass-deep;
+  }
+  .chip-mark {
+    @apply bg-mark-tint text-mark-deep;
+  }
+
+  /* 放在桌面上的一張紙 */
+  .sheet {
+    @apply rounded-md border border-rule/80 bg-white shadow-sheet;
+  }
+}
+
+/* ------------------------------------------------------------------
+   動態：只回應使用者的動作
+   ------------------------------------------------------------------ */
+@keyframes flash-mark {
+  0%,
+  40% {
+    background-color: theme('colors.mark.tint');
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.flash {
+  animation: flash-mark 1.5s ease-out;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.dialog-in {
+  animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.scrim-in {
+  animation: scrim-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   列印：只印報告本身
+   ------------------------------------------------------------------ */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 0;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .paper-desk,
+  .paper-frame {
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .paper-scaler {
+    width: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+  #full-report-container {
+    box-shadow: none !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  [data-pdf-block] {
+    break-inside: avoid;
+  }
+  [data-pdf-keep-next] {
+    break-after: avoid;
+  }
+  [data-pdf-break-before] {
+    break-before: page;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
