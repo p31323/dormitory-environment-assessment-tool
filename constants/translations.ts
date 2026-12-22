@@ -155,9 +155,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: '照片 {n}',
         workerInterviews: '移工訪談紀錄',
         noAttachments: '本次未附照片。',
-        signatureInspector: '檢查人員簽名',
-        signatureManagement: '宿舍管理方簽名',
-        signatureDate: '日期',
 
         fireSafety: '消防安全',
         electricalSafety: '電氣安全',
@@ -331,9 +328,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: 'Photo {n}',
         workerInterviews: 'Worker interview records',
         noAttachments: 'No photos attached.',
-        signatureInspector: 'Inspector signature',
-        signatureManagement: 'Dormitory management signature',
-        signatureDate: 'Date',
 
         fireSafety: 'Fire safety',
         electricalSafety: 'Electrical safety',
@@ -507,9 +501,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: 'Ảnh {n}',
         workerInterviews: 'Biên bản phỏng vấn người lao động',
         noAttachments: 'Không có ảnh đính kèm.',
-        signatureInspector: 'Chữ ký người kiểm tra',
-        signatureManagement: 'Chữ ký đơn vị quản lý ký túc xá',
-        signatureDate: 'Ngày',
 
         fireSafety: 'An toàn phòng cháy chữa cháy',
         electricalSafety: 'An toàn điện',
@@ -683,9 +674,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: 'Foto {n}',
         workerInterviews: 'Catatan wawancara pekerja',
         noAttachments: 'Tidak ada foto terlampir.',
-        signatureInspector: 'Tanda tangan pemeriksa',
-        signatureManagement: 'Tanda tangan pengelola asrama',
-        signatureDate: 'Tanggal',
 
         fireSafety: 'Keselamatan kebakaran',
         electricalSafety: 'Keselamatan listrik',
@@ -859,9 +847,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: 'รูปที่ {n}',
         workerInterviews: 'บันทึกการสัมภาษณ์แรงงาน',
         noAttachments: 'ไม่มีรูปภาพแนบ',
-        signatureInspector: 'ลายมือชื่อผู้ตรวจ',
-        signatureManagement: 'ลายมือชื่อผู้ดูแลหอพัก',
-        signatureDate: 'วันที่',
 
         fireSafety: 'ความปลอดภัยจากอัคคีภัย',
         electricalSafety: 'ความปลอดภัยทางไฟฟ้า',
@@ -1035,9 +1020,6 @@ export const translations: Record<LanguageCode, Translation> = {
         photoLabel: 'Foto {n}',
         workerInterviews: 'Rekod temu bual pekerja',
         noAttachments: 'Tiada foto dilampirkan.',
-        signatureInspector: 'Tandatangan pemeriksa',
-        signatureManagement: 'Tandatangan pengurusan asrama',
-        signatureDate: 'Tarikh',
 
         fireSafety: 'Keselamatan kebakaran',
         electricalSafety: 'Keselamatan elektrik',

@@ -347,7 +347,7 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ report }) => {
         )}
       </ReportSection>
 
-      {/* 總結與簽名 */}
+      {/* 總結 */}
       <ReportSection no={5} title={heading('conclusionSectionTitle')} {...sectionProps}>
         <div data-pdf-block="" className="space-y-1.5">
           {conclusionLines(summary, (key, values) => tr(key, values)).map((line) => (
@@ -361,24 +361,6 @@ const ReportPreview: React.FC<ReportPreviewProps> = ({ report }) => {
                 {line}
               </p>
             ))}
-        </div>
-        <div data-pdf-block="" className="mt-10 grid grid-cols-2 gap-12">
-          {['signatureInspector', 'signatureManagement'].map((key) => {
-            const label = tb(key);
-            const date = tb('signatureDate');
-            return (
-              <div key={key}>
-                <div className="h-16 border-b border-ink" />
-                <div className="mt-2 flex items-start justify-between gap-4 text-[12px] leading-snug text-ink-soft">
-                  <BiText main={label.main} sub={label.sub} />
-                  <span className="flex w-[45%] shrink-0 items-end gap-2">
-                    <BiText main={date.main} sub={date.sub} />
-                    <span aria-hidden="true" className="mb-1 h-px flex-1 bg-ink-soft" />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </ReportSection>
 
