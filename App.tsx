@@ -31,11 +31,19 @@ const STORAGE_KEY = 'dorm_assessment_data_v2';
 const LANGUAGES: LanguageCode[] = ['zh-TW', 'en', 'vi', 'id', 'th', 'ms'];
 const NO_ERRORS: ValidationErrors = {};
 
+/** 最近一次產生的報告：內容沒改時沿用同一個時間，報告編號才不會變 */
+interface LastReport {
+  fingerprint: string;
+  /** 產生時間，24 小時制的時分，例如 0912 */
+  time: string;
+}
+
 interface StoredData {
   reportInfo?: Partial<ReportInfo>;
   checklistAnswers?: ChecklistAnswers;
   photos?: string[];
   language?: LanguageCode;
+  lastReport?: LastReport | null;
 }
 
 /** 啟動時同步讀取暫存資料（避免先寫入空白資料蓋掉舊資料） */
@@ -58,6 +66,19 @@ const createInitialInfo = (): ReportInfo => ({
 const fingerprintOf = (info: ReportInfo, answers: ChecklistAnswers, photos: string[]) =>
   JSON.stringify([info, answers, photos.map((photo) => photo.length)]);
 
+/** 現在時間，24 小時制的時分，例如 0912 */
+const currentTime = (): string => {
+  const now = new Date();
+  return [now.getHours(), now.getMinutes()].map((value) => String(value).padStart(2, '0')).join('');
+};
+
+/** 宿舍代號：名稱裡「宿舍」後面的數字補成三碼，移工宿舍2(中山路二段) → 002；名稱沒有數字時是 000 */
+const dormitoryCode = (dormitoryName: string): string => (dormitoryName.match(/宿舍\s*(\d+)/)?.[1] ?? '').padStart(3, '0');
+
+/** 報告編號：檢查日期-產生時間-DORM-宿舍代號，例如 20261223-0912-DORM-002 */
+const createReportNo = ({ checkDate, dormitoryName }: ReportInfo, time: string): string =>
+  `${checkDate.replace(/-/g, '')}-${time}-DORM-${dormitoryCode(dormitoryName)}`;
+
 const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
@@ -73,7 +94,7 @@ const App: React.FC = () => {
   const [showValidation, setShowValidation] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [generatedReport, setGeneratedReport] = useState<GeneratedReport | null>(null);
-  const [reportFingerprint, setReportFingerprint] = useState('');
+  const [lastReport, setLastReport] = useState<LastReport | null>(() => stored?.lastReport ?? null);
   const [storageWarning, setStorageWarning] = useState(false);
   const [busy, setBusy] = useState<'pdf' | 'excel' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -89,8 +110,8 @@ const App: React.FC = () => {
   }, [language, translator]);
 
   /* ---------------- 自動儲存 ---------------- */
-  const latest = useRef({ reportInfo, checklistAnswers, photos, language });
-  latest.current = { reportInfo, checklistAnswers, photos, language };
+  const latest = useRef({ reportInfo, checklistAnswers, photos, language, lastReport });
+  latest.current = { reportInfo, checklistAnswers, photos, language, lastReport };
 
   const persist = useCallback(() => {
     const payload = latest.current;
@@ -111,7 +132,7 @@ const App: React.FC = () => {
   useEffect(() => {
     const timer = window.setTimeout(persist, 400);
     return () => window.clearTimeout(timer);
-  }, [reportInfo, checklistAnswers, photos, language, persist]);
+  }, [reportInfo, checklistAnswers, photos, language, lastReport, persist]);
 
   useEffect(() => {
     const flush = () => {
@@ -134,7 +155,7 @@ const App: React.FC = () => {
   });
   const checklistComplete = summary.unchecked === 0 && actionsComplete;
   const currentFingerprint = useMemo(() => fingerprintOf(reportInfo, checklistAnswers, photos), [reportInfo, checklistAnswers, photos]);
-  const reportOutdated = Boolean(generatedReport) && currentFingerprint !== reportFingerprint;
+  const reportOutdated = Boolean(generatedReport) && currentFingerprint !== lastReport?.fingerprint;
 
   /* ---------------- 產生報告前的檢查 ---------------- */
   const computeValidation = useCallback((): ValidationResult => {
@@ -201,17 +222,19 @@ const App: React.FC = () => {
 
   /* ---------------- 產生報告 ---------------- */
   const createReport = useCallback(() => {
-    const reportNo = `${reportInfo.checkDate.replace(/-/g, '')}-DORM-001`;
+    // 內容沒改就沿用原本的時間（例如先傳 PDF 再傳 Excel、重新整理後再產生）；內容改了才換成現在的時間
+    const fingerprint = fingerprintOf(reportInfo, checklistAnswers, photos);
+    const time = (lastReport?.fingerprint === fingerprint && lastReport.time) || currentTime();
     setGeneratedReport({
-      reportInfo: { ...reportInfo, reportNo },
+      reportInfo: { ...reportInfo, reportNo: createReportNo(reportInfo, time) },
       checklistAnswers: { ...checklistAnswers },
       photos: [...photos],
     });
-    setReportFingerprint(fingerprintOf(reportInfo, checklistAnswers, photos));
+    setLastReport({ fingerprint, time });
     setValidationResult(null);
     setExportError(null);
     scrollToReport.current = true;
-  }, [reportInfo, checklistAnswers, photos]);
+  }, [reportInfo, checklistAnswers, photos, lastReport]);
 
   const handleGenerateReport = useCallback(() => {
     const result = computeValidation();
@@ -283,6 +306,7 @@ const App: React.FC = () => {
     setChecklistAnswers(mergeAnswers(null));
     setPhotos([]);
     setGeneratedReport(null);
+    setLastReport(null); // 清除後是新的一次檢查，就算內容剛好一樣也要用新編號
     setShowValidation(false);
   }, []);
 
